@@ -1,77 +1,70 @@
 import pygame
-from abc import ABC, abstractmethod
+from events import EVENT_SHOOT
 
-class Player:
-
+class Player(pygame.sprite.Sprite):
     def __init__(self, pos):
-        self.pos = pos
-        self.state = ExampleState(self)
+        super().__init__()
+        self.image = pygame.Surface((32, 32))
+        self.rect = self.image.get_rect(center=pos)
+        self.speed = 4
+        self.hp = 100
 
-    def update(self, dt):
-        self.state.update(dt)
-
-    def draw(self, screen):
-        self.state.draw(screen)
+        # ESTADOS DO JOGADOR
+        self.state_power = "NORMAL"      # "NORMAL" ou "POWERED"
+        self.is_invincible = False       # Estado de invencibilidade pós-dano
+        
+        # Temporizadores de estado
+        self.invincible_timer = 0
+        self.invincible_duration = 1500  # 1.5 segundos em ms
+        self.last_shot_time = 0
+        self.fire_rate = 300             # ms entre disparos
 
     def action_1(self):
-        self.state.action_1()
+        """Ação de Disparo (Espaço): Emite evento de tiro."""
+        now = pygame.time.get_ticks()
+        current_rate = 120 if self.state_power == "POWERED" else self.fire_rate
+
+        if now - self.last_shot_time >= current_rate:
+            self.last_shot_time = now
+            
+            # Posta evento de tiro para ser processado pela Main
+            event = pygame.event.Event(EVENT_SHOOT, {
+                'pos': self.rect.center,
+                'power': self.state_power
+            })
+            pygame.event.post(event)
 
     def action_2(self):
-        self.state.action_2()
+        """Alterna estado de Power-up (TAB)."""
+        self.state_power = "POWERED" if self.state_power == "NORMAL" else "NORMAL"
 
-    def change_state(self, new_state):
-        self.state.delete()
-        self.state = new_state(self)
+    def take_damage(self, amount):
+        """Transiciona para estado INVINCIBLE pós-dano."""
+        if not self.is_invincible:
+            self.hp -= amount
+            self.is_invincible = True
+            self.invincible_timer = pygame.time.get_ticks()
 
-#função acessória
-def colored_sprite(color, size=(32, 32)):
-    sprite = pygame.Surface(size)
-    sprite.fill(color)
-    return sprite
+    def update(self, dt):
+        # Gerenciamento do Estado Invencível
+        now = pygame.time.get_ticks()
+        if self.is_invincible and (now - self.invincible_timer >= self.invincible_duration):
+            self.is_invincible = False
 
-
-class PlayerState(ABC):
-
-    # Sprite é comum a classe estado
-    sprite = pygame.Surface((32, 32))
-
-    def __init__(self, player):
-        self.P = player
+        # Movimentação do Jogador
+        keys = pygame.key.get_pressed()
+        dx = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
+        dy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+        
+        self.rect.x += dx * self.speed
+        self.rect.y += dy * self.speed
+        self.rect.clamp_ip(pygame.Rect(0, 0, 800, 600))
 
     def draw(self, screen):
-        screen.blit(self.sprite, self.P.pos)
+        # Renderização com feedback visual de estado
+        if self.is_invincible and (pygame.time.get_ticks() // 100) % 2 == 0:
+            return # Efeito de piscar na invencibilidade
 
-    def delete(self):
-        pass  # se precisar apagar algo na mudança de estados
-
-    @abstractmethod
-    def update(self, dt):
-        pass
-
-    @abstractmethod
-    def action_1(self, dt):
-        pass
-
-    @abstractmethod
-    def action_2(self, dt):
-        pass
-
-
-class ExampleState(PlayerState):
-
-    # Sempre aqui para o estados, mesmo que descarregue
-    # sprite = pygame.image.load("images/duck/base.png")
-
-    # ALternativamente, use em retângulo
-    sprite = colored_sprite((255, 0, 0))
-
-    def update(self, dt):
-        pass  # faça sua implementação
-    
-    def action_1(self):
-        print("faz a ação 1")
-        pass # faça sua implementação
-
-    def action_2(self):
-        print("faz a ação 2")
-        pass # faça sua implementação
+        color = (155, 89, 182) if self.state_power == "POWERED" else (52, 152, 219)
+        self.image.fill(color)
+        screen.blit(self.image, self.rect)
